@@ -1,27 +1,27 @@
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # Task 2: VPC module
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # TODO: Uncomment and complete this block once your module is implemented.
 #
-# module "vpc" {
-#   source = "../../modules/vpc"
-#
-#   name                 = "${var.environment}-vpc"
-#   vpc_cidr             = var.vpc_cidr
-#   availability_zones   = var.availability_zones
-#   public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
-#   private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
-#   enable_nat_gateway   = false
-#
-#   tags = {
-#     Environment = var.environment
-#   }
-# }
+module "vpc" {
+  source = "../../modules/vpc"
+
+  name                 = "${var.environment}-vpc"
+  vpc_cidr             = var.vpc_cidr
+  availability_zones   = var.availability_zones
+  public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+  private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
+  enable_nat_gateway   = false
+
+  tags = {
+    Environment = var.environment
+  }
+}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # Task 3: Lambda IAM execution role
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # TODO: Add an aws_iam_role for Lambda
 #   - The trust policy must allow "lambda.amazonaws.com" to assume the role
 #
@@ -33,9 +33,9 @@
 #   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # Task 3: Lambda function
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # TODO: Add an aws_lambda_function resource
 #   - function_name: choose a descriptive name
 #   - role:          reference the IAM role ARN you created above
@@ -44,16 +44,16 @@
 #   - filename:      "${path.module}/../../lambda/handler.zip"
 #   - Deploy into a private subnet of your VPC (vpc_config block)
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 # Task 4: API Gateway (REST API)
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------------
 
 # TODO: Add an aws_api_gateway_rest_api resource
 #   - name = "${var.environment}-api"
 
 # TODO: Add an aws_api_gateway_resource for the catch-all proxy path
 #   - rest_api_id = <rest api id>
-#   - parent_id   = <root resource id>  ← aws_api_gateway_rest_api.<name>.root_resource_id
+#   - parent_id   = <root resource id>  # aws_api_gateway_rest_api.<name>.root_resource_id
 #   - path_part   = "{proxy+}"
 
 # TODO: Add an aws_api_gateway_method on the proxy resource
@@ -67,7 +67,7 @@
 #   - resource_id             = <proxy resource id>
 #   - http_method             = <method>.http_method
 #   - type                    = "AWS_PROXY"
-#   - integration_http_method = "POST"  ← Lambda is always invoked via POST internally
+#   - integration_http_method = "POST"  # Lambda is always invoked via POST internally
 #   - uri                     = aws_lambda_function.api.invoke_arn
 
 # TODO: Add an aws_api_gateway_deployment
