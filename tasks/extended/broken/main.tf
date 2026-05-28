@@ -1,7 +1,7 @@
 # This configuration contains three deliberate errors of varying subtlety.
 # Your task is to find and fix all three, then document them in FIXES.md.
 
-# ── VPC ──────────────────────────────────────────────────────────────────────
+# -- VPC ----------------------------------------------------------------------
 
 resource "aws_vpc" "main" {
   cidr_block           = "10.0.0.0/16"
@@ -35,7 +35,7 @@ resource "aws_subnet" "public" {
 
 resource "aws_subnet" "private" {
   vpc_id            = aws_vpc.main.id
-  cidr_block        = "10.0.1.0/24"
+  cidr_block        = "10.0.2.0/24"
   availability_zone = "ap-southeast-2a"
 
   tags = {
@@ -61,7 +61,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# ── IAM ──────────────────────────────────────────────────────────────────────
+# -- IAM ----------------------------------------------------------------------
 
 resource "aws_iam_role" "lambda" {
   name = "${var.environment}-lambda-role"
@@ -78,7 +78,7 @@ resource "aws_iam_role" "lambda" {
   })
 }
 
-# ── Lambda ───────────────────────────────────────────────────────────────────
+# -- Lambda -------------------------------------------------------------------
 
 resource "aws_lambda_function" "api" {
   function_name = "${var.environment}-api"
@@ -97,7 +97,15 @@ resource "aws_lambda_function" "api" {
   }
 }
 
-# ── API Gateway ───────────────────────────────────────────────────────────────
+resource "aws_lambda_permission" "api_gateway" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+# -- API Gateway --------------------------------------------------------------
 
 resource "aws_apigatewayv2_api" "main" {
   name          = "${var.environment}-api"
@@ -108,7 +116,7 @@ resource "aws_apigatewayv2_integration" "lambda" {
   api_id           = aws_apigatewayv2_api.main.id
   integration_type = "AWS_PROXY"
 
-  integration_uri        = aws_lambda_function.api.arn # ERROR 3 ← should be invoke_arn, not arn
+  integration_uri        = aws_lambda_function.api.invoke_arn
   payload_format_version = "2.0"
 }
 
