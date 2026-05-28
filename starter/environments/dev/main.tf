@@ -1,87 +1,131 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# Task 2: VPC module
-# ─────────────────────────────────────────────────────────────────────────────
-# TODO: Uncomment and complete this block once your module is implemented.
-#
-# module "vpc" {
-#   source = "../../modules/vpc"
-#
-#   name                 = "${var.environment}-vpc"
-#   vpc_cidr             = var.vpc_cidr
-#   availability_zones   = var.availability_zones
-#   public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
-#   private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
-#   enable_nat_gateway   = false
-#
-#   tags = {
-#     Environment = var.environment
-#   }
-# }
+module "vpc" {
+  source = "../../modules/vpc"
 
+  name                 = "${var.environment}-vpc"
+  vpc_cidr             = var.vpc_cidr
+  availability_zones   = var.availability_zones
+  public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+  private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
+  enable_nat_gateway   = false
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Task 3: Lambda IAM execution role
-# ─────────────────────────────────────────────────────────────────────────────
-# TODO: Add an aws_iam_role for Lambda
-#   - The trust policy must allow "lambda.amazonaws.com" to assume the role
-#
-# TODO: Attach the AWS-managed AWSLambdaBasicExecutionRole policy
-#   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-#
-# TODO: Attach the AWS-managed AWSLambdaVPCAccessExecutionRole policy
-#   (required for Lambda functions deployed inside a VPC)
-#   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  tags = {
+    Environment = var.environment
+  }
+}
 
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role
+resource "aws_iam_role" "lambda_execution" {
+  name = "${var.environment}-lambda-execution-role"
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Task 3: Lambda function
-# ─────────────────────────────────────────────────────────────────────────────
-# TODO: Add an aws_lambda_function resource
-#   - function_name: choose a descriptive name
-#   - role:          reference the IAM role ARN you created above
-#   - handler:       "handler.handler"
-#   - runtime:       "python3.12"
-#   - filename:      "${path.module}/../../lambda/handler.zip"
-#   - Deploy into a private subnet of your VPC (vpc_config block)
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Task 4: API Gateway (REST API)
-# ─────────────────────────────────────────────────────────────────────────────
+  tags = {
+    Environment = var.environment
+  }
+}
 
-# TODO: Add an aws_api_gateway_rest_api resource
-#   - name = "${var.environment}-api"
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment
+resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
 
-# TODO: Add an aws_api_gateway_resource for the catch-all proxy path
-#   - rest_api_id = <rest api id>
-#   - parent_id   = <root resource id>  ← aws_api_gateway_rest_api.<name>.root_resource_id
-#   - path_part   = "{proxy+}"
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment
+resource "aws_iam_role_policy_attachment" "lambda_vpc_execution" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
 
-# TODO: Add an aws_api_gateway_method on the proxy resource
-#   - rest_api_id   = <rest api id>
-#   - resource_id   = <proxy resource id>
-#   - http_method   = "ANY"
-#   - authorization = "NONE"
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function
+resource "aws_lambda_function" "api" {
+  function_name = "${var.environment}-api"
+  role           = aws_iam_role.lambda_execution.arn
+  handler        = "handler.handler"
+  runtime        = "python3.12"
+  filename       = "${path.module}/../../lambda/handler.zip"
 
-# TODO: Add an aws_api_gateway_integration on the proxy resource
-#   - rest_api_id             = <rest api id>
-#   - resource_id             = <proxy resource id>
-#   - http_method             = <method>.http_method
-#   - type                    = "AWS_PROXY"
-#   - integration_http_method = "POST"  ← Lambda is always invoked via POST internally
-#   - uri                     = aws_lambda_function.api.invoke_arn
+  vpc_config {
+    subnet_ids         = [module.vpc.private_subnet_ids[0]]
+    security_group_ids = [module.vpc.default_security_group_id]
+  }
 
-# TODO: Add an aws_api_gateway_deployment
-#   - rest_api_id = <rest api id>
-#   - Add a depends_on referencing the method and integration
-#     (deployment must happen after routes are configured)
+  environment {
+    variables = {
+      ENVIRONMENT = var.environment
+    }
+  }
 
-# TODO: Add an aws_api_gateway_stage
-#   - rest_api_id   = <rest api id>
-#   - deployment_id = <deployment id>
-#   - stage_name    = var.environment
+  tags = {
+    Environment = var.environment
+  }
+}
 
-# TODO: Add an aws_lambda_permission so API Gateway can invoke the function
-#   - function_name = aws_lambda_function.api.function_name
-#   - action        = "lambda:InvokeFunction"
-#   - principal     = "apigateway.amazonaws.com"
-#   - source_arn    = "${aws_api_gateway_rest_api.<name>.execution_arn}/*/*"
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_rest_api
+resource "aws_api_gateway_rest_api" "api" {
+  name = "${var.environment}-api"
+
+  tags = {
+    Environment = var.environment
+  }
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_resource
+resource "aws_api_gateway_resource" "proxy" {
+  rest_api_id = aws_api_gateway_rest_api.api.id
+  parent_id   = aws_api_gateway_rest_api.api.root_resource_id
+  path_part   = "{proxy+}"
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_method
+resource "aws_api_gateway_method" "proxy" {
+  rest_api_id      = aws_api_gateway_rest_api.api.id
+  resource_id      = aws_api_gateway_resource.proxy.id
+  http_method      = "ANY"
+  authorization    = "NONE"
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_integration
+resource "aws_api_gateway_integration" "proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.api.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.proxy.http_method
+  type                    = "AWS_PROXY"
+  integration_http_method = "POST"
+  uri                     = aws_lambda_function.api.invoke_arn
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_deployment
+resource "aws_api_gateway_deployment" "api" {
+  rest_api_id = aws_api_gateway_rest_api.api.id
+
+  depends_on = [
+    aws_api_gateway_method.proxy,
+    aws_api_gateway_integration.proxy
+  ]
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_stage
+resource "aws_api_gateway_stage" "api" {
+  rest_api_id   = aws_api_gateway_rest_api.api.id
+  deployment_id = aws_api_gateway_deployment.api.id
+  stage_name    = var.environment
+}
+
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission
+resource "aws_lambda_permission" "api_gateway" {
+  function_name = aws_lambda_function.api.function_name
+  action        = "lambda:InvokeFunction"
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.api.execution_arn}/*/*"
+}
