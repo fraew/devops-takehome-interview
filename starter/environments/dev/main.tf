@@ -32,6 +32,37 @@ module "vpc" {
 #   (required for Lambda functions deployed inside a VPC)
 #   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 
+resource "aws_iam_role" "lambda_execution" {
+  name = "${var.environment}-lambda-execution-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Environment = var.environment
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_vpc_execution" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
+
 
 # ---------------------------------------------------------------------------------
 # Task 3: Lambda function
@@ -43,6 +74,29 @@ module "vpc" {
 #   - runtime:       "python3.12"
 #   - filename:      "${path.module}/../../lambda/handler.zip"
 #   - Deploy into a private subnet of your VPC (vpc_config block)
+
+resource "aws_lambda_function" "api" {
+  function_name = "${var.environment}-api"
+  role           = aws_iam_role.lambda_execution.arn
+  handler        = "handler.handler"
+  runtime        = "python3.12"
+  filename       = "${path.module}/../../lambda/handler.zip"
+
+  vpc_config {
+    subnet_ids         = [module.vpc.private_subnet_ids[0]]
+    security_group_ids = [module.vpc.default_security_group_id]
+  }
+
+  environment {
+    variables = {
+      ENVIRONMENT = var.environment
+    }
+  }
+
+  tags = {
+    Environment = var.environment
+  }
+}
 
 # ---------------------------------------------------------------------------------
 # Task 4: API Gateway (REST API)
