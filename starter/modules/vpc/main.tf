@@ -1,11 +1,4 @@
-# TODO: Implement the VPC module resources below.
-#
-# Required resources:
-#
-#   aws_vpc (name: "main")
-#     - Use var.vpc_cidr for the CIDR block
-#     - Enable DNS hostnames and DNS support
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
@@ -16,10 +9,7 @@ resource "aws_vpc" "main" {
   })
 }
 
-#
-#   aws_internet_gateway (name: "main")
-#     - Attach to the VPC
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
@@ -28,12 +18,7 @@ resource "aws_internet_gateway" "main" {
   })
 }
 
-#
-#   aws_subnet (name: "public", one per AZ)
-#     - Use count or for_each to create one subnet per item in var.availability_zones
-#     - CIDRs come from var.public_subnet_cidrs
-#     - Enable auto-assign public IP
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet
 resource "aws_subnet" "public" {
   count = length(var.availability_zones)
 
@@ -47,12 +32,7 @@ resource "aws_subnet" "public" {
   })
 }
 
-#
-#   aws_subnet (name: "private", one per AZ)
-#     - Mirror the public subnets using var.private_subnet_cidrs
-#     - Do NOT auto-assign public IPs
-#
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet
 resource "aws_subnet" "private" {
   count = length(var.availability_zones)
 
@@ -66,9 +46,7 @@ resource "aws_subnet" "private" {
   })
 }
 
-#   aws_route_table (name: "public")
-#     - Add a route for 0.0.0.0/0 pointing to the Internet Gateway
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
@@ -82,9 +60,7 @@ resource "aws_route_table" "public" {
   })
 }
 
-#
-#   aws_route_table_association (name: "public", one per public subnet)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association
 resource "aws_route_table_association" "public" {
   count = length(var.availability_zones)
 
@@ -92,10 +68,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-#
-#   aws_eip (name: "nat")
-#     - Only create when var.enable_nat_gateway is true (use count)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip
 resource "aws_eip" "nat" {
   count = var.enable_nat_gateway ? 1 : 0
 
@@ -106,12 +79,7 @@ resource "aws_eip" "nat" {
   })
 }
 
-#
-#   aws_nat_gateway (name: "main")
-#     - Only create when var.enable_nat_gateway is true (use count)
-#     - Place in the first public subnet
-#     - Depends on the EIP
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway
 resource "aws_nat_gateway" "main" {
   count = var.enable_nat_gateway ? 1 : 0
 
@@ -125,10 +93,7 @@ resource "aws_nat_gateway" "main" {
   depends_on = [aws_eip.nat, aws_internet_gateway.main]
 }
 
-#
-#   aws_route_table (name: "private")
-#     - Add a route for 0.0.0.0/0 pointing to the NAT Gateway (when enabled)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 
@@ -145,9 +110,7 @@ resource "aws_route_table" "private" {
   })
 }
 
-#
-#   aws_route_table_association (name: "private", one per private subnet)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association
 resource "aws_route_table_association" "private" {
   count = length(var.availability_zones)
 
@@ -155,10 +118,7 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-#
-#   aws_security_group (name: "default")
-#     - Sensible ingress/egress rules for the environment
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group
 resource "aws_security_group" "default" {
   name        = "${var.name}-default-sg"
   description = "Default security group for ${var.name}"
@@ -182,9 +142,3 @@ resource "aws_security_group" "default" {
     Name = "${var.name}-default-sg"
   })
 }
-
-#
-# Hints:
-#   - Use merge(var.tags, { Name = "..." }) on all resources for consistent tagging
-#   - Use var.name as a prefix on all Name tags
-#   - The NAT Gateway must be in a public subnet and requires the Internet Gateway to exist first

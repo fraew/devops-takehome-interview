@@ -1,8 +1,3 @@
-# ---------------------------------------------------------------------------------
-# Task 2: VPC module
-# ---------------------------------------------------------------------------------
-# TODO: Uncomment and complete this block once your module is implemented.
-#
 module "vpc" {
   source = "../../modules/vpc"
 
@@ -18,20 +13,7 @@ module "vpc" {
   }
 }
 
-
-# ---------------------------------------------------------------------------------
-# Task 3: Lambda IAM execution role
-# ---------------------------------------------------------------------------------
-# TODO: Add an aws_iam_role for Lambda
-#   - The trust policy must allow "lambda.amazonaws.com" to assume the role
-#
-# TODO: Attach the AWS-managed AWSLambdaBasicExecutionRole policy
-#   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-#
-# TODO: Attach the AWS-managed AWSLambdaVPCAccessExecutionRole policy
-#   (required for Lambda functions deployed inside a VPC)
-#   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role
 resource "aws_iam_role" "lambda_execution" {
   name = "${var.environment}-lambda-execution-role"
 
@@ -53,28 +35,19 @@ resource "aws_iam_role" "lambda_execution" {
   }
 }
 
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment
 resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   role       = aws_iam_role.lambda_execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment
 resource "aws_iam_role_policy_attachment" "lambda_vpc_execution" {
   role       = aws_iam_role.lambda_execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
-
-# ---------------------------------------------------------------------------------
-# Task 3: Lambda function
-# ---------------------------------------------------------------------------------
-# TODO: Add an aws_lambda_function resource
-#   - function_name: choose a descriptive name
-#   - role:          reference the IAM role ARN you created above
-#   - handler:       "handler.handler"
-#   - runtime:       "python3.12"
-#   - filename:      "${path.module}/../../lambda/handler.zip"
-#   - Deploy into a private subnet of your VPC (vpc_config block)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function
 resource "aws_lambda_function" "api" {
   function_name = "${var.environment}-api"
   role           = aws_iam_role.lambda_execution.arn
@@ -98,13 +71,7 @@ resource "aws_lambda_function" "api" {
   }
 }
 
-# ---------------------------------------------------------------------------------
-# Task 4: API Gateway (REST API)
-# ---------------------------------------------------------------------------------
-
-# TODO: Add an aws_api_gateway_rest_api resource
-#   - name = "${var.environment}-api"
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_rest_api
 resource "aws_api_gateway_rest_api" "api" {
   name = "${var.environment}-api"
 
@@ -113,23 +80,14 @@ resource "aws_api_gateway_rest_api" "api" {
   }
 }
 
-# TODO: Add an aws_api_gateway_resource for the catch-all proxy path
-#   - rest_api_id = <rest api id>
-#   - parent_id   = <root resource id>  # aws_api_gateway_rest_api.<name>.root_resource_id
-#   - path_part   = "{proxy+}"
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_resource
 resource "aws_api_gateway_resource" "proxy" {
   rest_api_id = aws_api_gateway_rest_api.api.id
   parent_id   = aws_api_gateway_rest_api.api.root_resource_id
   path_part   = "{proxy+}"
 }
 
-# TODO: Add an aws_api_gateway_method on the proxy resource
-#   - rest_api_id   = <rest api id>
-#   - resource_id   = <proxy resource id>
-#   - http_method   = "ANY"
-#   - authorization = "NONE"
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_method
 resource "aws_api_gateway_method" "proxy" {
   rest_api_id      = aws_api_gateway_rest_api.api.id
   resource_id      = aws_api_gateway_resource.proxy.id
@@ -137,14 +95,7 @@ resource "aws_api_gateway_method" "proxy" {
   authorization    = "NONE"
 }
 
-# TODO: Add an aws_api_gateway_integration on the proxy resource
-#   - rest_api_id             = <rest api id>
-#   - resource_id             = <proxy resource id>
-#   - http_method             = <method>.http_method
-#   - type                    = "AWS_PROXY"
-#   - integration_http_method = "POST"  # Lambda is always invoked via POST internally
-#   - uri                     = aws_lambda_function.api.invoke_arn
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_integration
 resource "aws_api_gateway_integration" "proxy" {
   rest_api_id             = aws_api_gateway_rest_api.api.id
   resource_id             = aws_api_gateway_resource.proxy.id
@@ -154,11 +105,7 @@ resource "aws_api_gateway_integration" "proxy" {
   uri                     = aws_lambda_function.api.invoke_arn
 }
 
-# TODO: Add an aws_api_gateway_deployment
-#   - rest_api_id = <rest api id>
-#   - Add a depends_on referencing the method and integration
-#     (deployment must happen after routes are configured)
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_deployment
 resource "aws_api_gateway_deployment" "api" {
   rest_api_id = aws_api_gateway_rest_api.api.id
 
@@ -168,23 +115,14 @@ resource "aws_api_gateway_deployment" "api" {
   ]
 }
 
-# TODO: Add an aws_api_gateway_stage
-#   - rest_api_id   = <rest api id>
-#   - deployment_id = <deployment id>
-#   - stage_name    = var.environment
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_stage
 resource "aws_api_gateway_stage" "api" {
   rest_api_id   = aws_api_gateway_rest_api.api.id
   deployment_id = aws_api_gateway_deployment.api.id
   stage_name    = var.environment
 }
 
-# TODO: Add an aws_lambda_permission so API Gateway can invoke the function
-#   - function_name = aws_lambda_function.api.function_name
-#   - action        = "lambda:InvokeFunction"
-#   - principal     = "apigateway.amazonaws.com"
-#   - source_arn    = "${aws_api_gateway_rest_api.<name>.execution_arn}/*/*"
-
+# https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission
 resource "aws_lambda_permission" "api_gateway" {
   function_name = aws_lambda_function.api.function_name
   action        = "lambda:InvokeFunction"
